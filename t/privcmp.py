@@ -333,7 +333,16 @@ def main():
     work = os.path.join(d, "privrefuse")
     os.makedirs(work, exist_ok=True)
     base = pem_body(os.path.join(d, "ed25519"))
-    padded = pem_body(os.path.join(d, "ecdsa256"))
+    # ecdsa256 has padding unless its scalar starts with a zero byte,
+    # which drops a byte from the mpint and lands the section on a
+    # multiple of 8: a few keys in a thousand (one in 827 when measured),
+    # and that corpus run then fails here for nothing. Take the first key
+    # that has some.
+    # If none has any, ecdsa256 is used anyway and the cases below fail
+    # loudly with "no padding to break" rather than being skipped.
+    bodies = [pem_body(os.path.join(d, kt))
+              for kt in ("ecdsa256", "ecdsa384", "ecdsa521", "rsa2048")]
+    padded = next((pb for pb in bodies if padding_len(pb)[0] > 0), bodies[0])
     both = over = under = 0
     cases = ([(l, f, base) for l, f in MALFORMED]
              + [(l, f, padded) for l, f in MALFORMED_PADDED])
